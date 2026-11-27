@@ -1,7 +1,20 @@
-# agents/__init__.py
-from Docs2KG.agents.cloud import CloudAgent
-from Docs2KG.agents.hf import HuggingFaceAgent
-from Docs2KG.agents.manager import AgentManager
-from Docs2KG.agents.quantization import QuantizationAgent
+"""Agent backends, loaded only when requested."""
 
-__all__ = ["AgentManager", "CloudAgent", "QuantizationAgent", "HuggingFaceAgent"]
+from importlib import import_module
+
+_EXPORTS = {
+    "AgentManager": "manager",
+    "CloudAgent": "cloud",
+    "QuantizationAgent": "quantization",
+    "HuggingFaceAgent": "hf",
+    "CodexAgent": "codex",
+}
+__all__ = list(_EXPORTS)
+
+
+def __getattr__(name):
+    if name not in _EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(f"{__name__}.{_EXPORTS[name]}"), name)
+    globals()[name] = value
+    return value

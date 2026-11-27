@@ -100,7 +100,9 @@ def process_single_file(
         raise click.ClickException("Layout KG construction failed")
 
     # Step 5: Extract entities
-    entity_extractor = NERSpacyMatcher(project_id)
+    entity_extractor = NERSpacyMatcher(
+        project_id, agent_name=agent_name, agent_type=agent_type
+    )
     entity_extractor.construct_kg([example_json])
 
     # Step 6: Extract via prompt-based NER

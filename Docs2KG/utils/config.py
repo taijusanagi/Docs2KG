@@ -58,6 +58,11 @@ class AgentLlamaCppConfig(BaseModel):
     model_path: str = Field(default="models/llama-7b.gguf")
 
 
+class AgentCodexConfig(BaseModel):
+    codex_path: str = "codex"
+    timeout: float = Field(default=300, gt=0, allow_inf_nan=False)
+
+
 class DataConfig(BaseModel):
     input_dir: Path = DATA_INPUT_DIR
     output_dir: Path = DATA_OUTPUT_DIR
@@ -72,6 +77,7 @@ class SemanticKGConfig(BaseModel):
 
 
 class Config(BaseModel):
+    codex: AgentCodexConfig = Field(default_factory=AgentCodexConfig)
     openai: AgentOpenAIConfig
     ollama: AgentOLLAMAConfig
     huggingface: AgentHuggingFaceConfig

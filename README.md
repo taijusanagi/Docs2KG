@@ -96,6 +96,49 @@ Options:
   --help      
 ```
 
+### Codex app-server backend (source checkout)
+
+The `codex` agent uses the local Codex CLI and its ChatGPT login, following
+this workspace's Concordia integration. It does not use the OpenAI API key in
+`config.yml`, and refuses API-key accounts or unavailable subscription allowance.
+It has no dependency on Concordia. Each extraction request uses a fresh ephemeral
+thread with tools disabled; it does not share conversation history.
+
+With your `.venv` active and the editable installation complete:
+
+1. Ensure the Codex CLI is installed and on PATH; run `codex login` and choose
+   ChatGPT, then check `codex login status`.
+2. Create `config.yml` from `config.example.yml` if needed. Configure the data
+   directories and semantic KG/ontology files as usual. Keep the existing config
+   sections: the shared configuration schema still requires them even when their
+   backends are unused. Placeholder API keys are not used by the Codex agent.
+3. Choose a model available to your Codex account and run:
+
+```bash
+export CONFIG_FILE="$PWD/config.yml"
+docs2kg process-document "/absolute/path/to/document.pdf" \
+  --agent-type codex \
+  --agent-name YOUR_CODEX_MODEL \
+  --project-id my_project
+```
+
+The same agent options work with `docs2kg batch-process`. From Python:
+
+```python
+from Docs2KG.agents.manager import AgentManager
+
+agent = AgentManager(agent_name="YOUR_CODEX_MODEL", agent_type="codex")
+result = agent.process_input('Extract entities as a JSON array from: Wellington.')
+print(result["response"])
+```
+
+The optional `codex` configuration section sets the CLI path and per-request
+timeout (seconds, default 300). Calls fail without API-key fallback or automatic
+retries when login, allowance, or generation fails. Model sampling controls and
+hard output token limits are not configured through this backend. Document
+content is sent to Codex for inference; the CLI is launched from a temporary
+working directory rather than the source checkout.
+
 ## Motivation
 
 To digest diverse unstructured documents into a unified knowledge graph, there are two main challenges:

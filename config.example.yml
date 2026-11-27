@@ -35,3 +35,8 @@ semantic_kg:
   relation_list: relation list csv path, with relation,relation_type columns
   ontology: ontology json path
   domain_description: domain description text path
+
+# Optional: local Codex CLI with ChatGPT login; no API key is used.
+codex:
+  codex_path: "codex"
+  timeout: 300

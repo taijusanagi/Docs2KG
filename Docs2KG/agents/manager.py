@@ -1,13 +1,10 @@
+from importlib import import_module
 from typing import Any, Dict
 
 from loguru import logger
 
 from Docs2KG.agents.base import BaseAgent
-from Docs2KG.agents.cloud import CloudAgent
 from Docs2KG.agents.exceptions import InvalidAgentType
-from Docs2KG.agents.hf import HuggingFaceAgent
-from Docs2KG.agents.ollama import OllamaAgent
-from Docs2KG.agents.quantization import QuantizationAgent
 
 
 class AgentManager:
@@ -17,15 +14,16 @@ class AgentManager:
 
         Args:
             agent_name: Name for the agent (e.g., 'gpt-4', 'gpt-4-turbo')
-            agent_type: Type of agent ('cloud', 'quantization', or 'hf')
+            agent_type: Type of agent ('cloud', 'quantization', 'hf', 'ollama', or 'codex')
         """
         self.agent_types = {
-            "cloud": CloudAgent,
-            "quantization": QuantizationAgent,
-            "ollama": OllamaAgent,
-            "hf": HuggingFaceAgent,
+            "cloud": ("cloud", "CloudAgent"),
+            "codex": ("codex", "CodexAgent"),
+            "quantization": ("quantization", "QuantizationAgent"),
+            "ollama": ("ollama", "OllamaAgent"),
+            "hf": ("hf", "HuggingFaceAgent"),
         }
-        self.agent_type = agent_type
+        self.agent_type = agent_type.lower()
 
         self.agent = self._init_agent(agent_name, agent_type, **kwargs)
 
@@ -36,7 +34,10 @@ class AgentManager:
                 f"Invalid agent type. Must be one of: {', '.join(self.agent_types.keys())}"
             )
 
-        agent_class = self.agent_types[agent_type]
+        module, class_name = self.agent_types[agent_type]
+        agent_class = getattr(
+            import_module(f"Docs2KG.agents.{module}"), class_name
+        )
         return agent_class(agent_name, **kwargs)
 
     def process_input(self, input_data: Any, reset_session: bool = False) -> Any:
