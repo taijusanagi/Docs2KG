@@ -1,0 +1,10 @@
+entity,entity_type
+Docs2KG,Tool
+MetaKG,KnowledgeGraphType
+LayoutKG,KnowledgeGraphType
+SemanticKG,KnowledgeGraphType
+PDF,DocumentFormat
+DOCX,DocumentFormat
+HTML,DocumentFormat
+EPUB,DocumentFormat
+named entity recognition,Technique

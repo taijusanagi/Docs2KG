@@ -1,0 +1,30 @@
+{
+  "entity_types": [
+    "Tool",
+    "KnowledgeGraphType",
+    "DocumentFormat",
+    "Technique"
+  ],
+  "relation_types": [
+    "Constructs",
+    "SupportsFormat",
+    "UsesTechnique"
+  ],
+  "connections": [
+    [
+      "Constructs",
+      "Tool",
+      "KnowledgeGraphType"
+    ],
+    [
+      "SupportsFormat",
+      "Tool",
+      "DocumentFormat"
+    ],
+    [
+      "UsesTechnique",
+      "Tool",
+      "Technique"
+    ]
+  ]
+}
