@@ -1,0 +1,6 @@
+Starter domain: document-to-knowledge-graph construction, for testing the bundled Docs2KG research paper.
+Extract tools, knowledge graph types, document formats, and techniques.
+Docs2KG is a tool; MetaKG, LayoutKG, and SemanticKG are knowledge graph types.
+PDF, DOCX, HTML, and EPUB are document formats. Named entity recognition is a technique.
+Candidate relationships are Constructs (Tool to KnowledgeGraphType), SupportsFormat (Tool to DocumentFormat), and UsesTechnique (Tool to Technique).
+These are illustrative seed categories and names, based on the project README, not exhaustive annotations or verified extraction results. Only extract relationships supported by the input document.
