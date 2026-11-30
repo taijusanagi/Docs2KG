@@ -58,7 +58,11 @@ LIMIT 50;
 
 It extracts entities and links them to the paragraphs that mention them, but does not automatically extract semantic relationships between entities.
 
+## Update
+
+- Updated the Codex settings between the initial and subsequent runs. Since the initial run used a document outside our target scope, removed its settings and screenshot.
+
 ## Plan
 
-- Second Run: Use Neo4j to generate an ontology.
-- Third Run: Use the suggested ontology.
+- 1: Use the suggested ontology.
+- 2: Use Neo4j to generate an ontology.

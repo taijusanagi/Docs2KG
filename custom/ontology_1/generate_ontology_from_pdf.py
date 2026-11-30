@@ -13,7 +13,15 @@ import tempfile
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+def find_project_root():
+    # Locate the source checkout even when this script moves under custom/.
+    for candidate in Path(__file__).resolve().parents:
+        if (candidate / "Docs2KG/cli.py").is_file() and (candidate / "setup.py").is_file():
+            return candidate
+    raise RuntimeError("Cannot locate the Docs2KG checkout containing this script.")
+
+
+ROOT = find_project_root()
 DEFAULT_DESCRIPTION = (
     "Discover concise, reusable entity categories grounded in the supplied "
     "annual report, for document understanding and knowledge graph construction. "

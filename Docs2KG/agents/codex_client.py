@@ -47,8 +47,14 @@ _REMOVED_ENV = {
         'OPENAI_PROJECT_ID',
         'CODEX_AUTH_JSON',
 }
+# Pin settings that ~/.codex/config.toml would otherwise inject, so results
+# match the OpenAI API: the model's default reasoning effort (gpt-6-luna:
+# medium; the API also uses the model default), no personality, no notify hook.
 _CONFIG = {
         'model_provider': 'openai',
+        'model_reasoning_effort': 'medium',
+        'personality': 'none',
+        'notify': [],
         'approval_policy': 'never',
         'sandbox_mode': 'read-only',
         'web_search': 'disabled',
