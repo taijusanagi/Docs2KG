@@ -18,30 +18,6 @@ python -m pip install -e . \
 python -c 'from spacy.cli.download import download; download("en_core_web_sm")'
 ```
 
-## Suggest Ontology
-
-```
-python - <<'PY'
-from pathlib import Path
-from Docs2KG.kg_construction.semantic_kg.ontology.entity_type_llm import (
-    EntityTypesLLMGenerator,
-)
-
-generator = EntityTypesLLMGenerator(
-    project_id="first_test",
-    agent_name="gpt-6-luna",
-    agent_type="codex",
-)
-
-content = Path(
-    "data/output/Docs2KG.v2/PDFDocling/Docs2KG.v2.md"
-).read_text()
-
-suggestions = generator.generate_entity_types(content=content)
-print("Suggested entity types:", suggestions)
-PY
-```
-
 ## Execute
 
 ```
@@ -81,3 +57,8 @@ LIMIT 50;
 ![graph_1](./graph_1.png)
 
 It extracts entities and links them to the paragraphs that mention them, but does not automatically extract semantic relationships between entities.
+
+## Plan
+
+- Second Run: Use Neo4j to generate an ontology.
+- Third Run: Use the suggested ontology.
