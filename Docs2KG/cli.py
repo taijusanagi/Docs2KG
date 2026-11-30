@@ -13,10 +13,12 @@ from Docs2KG.digitization.native.word_docling import DOCXMammoth
 from Docs2KG.kg_construction.layout_kg.layout_kg import LayoutKGConstruction
 from Docs2KG.kg_construction.semantic_kg.ner.ner_prompt_based import (
     NERLLMPromptExtractor,
+    ExtractionInterrupted,
 )
 from Docs2KG.kg_construction.semantic_kg.ner.ner_spacy_match import NERSpacyMatcher
 from Docs2KG.utils.config import PROJECT_CONFIG
 from Docs2KG.utils.neo4j_loader import Neo4jTransformer
+from Docs2KG.utils.project_logging import project_logging
 
 
 class DocumentProcessor:
@@ -149,6 +151,7 @@ def process_single_file(
     "--skip-docling", is_flag=True,
     help="PDF only: reuse previously generated Markdown instead of converting again.",
 )
+@project_logging
 def process_document(file_path, project_id, agent_name, agent_type, skip_docling=False):
     """Process a single document file.
 
@@ -194,6 +197,7 @@ def process_document(file_path, project_id, agent_name, agent_type, skip_docling
     "--skip-docling", is_flag=True,
     help="PDF only: reuse previously generated Markdown instead of converting again.",
 )
+@project_logging
 def batch_process(input_dir, project_id, formats, agent_name, agent_type, skip_docling=False):
     """Process all supported documents in a directory.
 
@@ -234,6 +238,8 @@ def batch_process(input_dir, project_id, formats, agent_name, agent_type, skip_d
                 file_path, project_id, agent_name, agent_type,
                 skip_docling=skip_docling and file_path.suffix.lower() == ".pdf",
             )
+        except ExtractionInterrupted as e:
+            raise click.ClickException(str(e)) from e
         except Exception as e:
             logger.error(f"Error processing {file_path.name}: {str(e)}")
             continue

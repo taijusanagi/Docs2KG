@@ -1,4 +1,7 @@
 import json
+import hashlib
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -7,6 +10,25 @@ from loguru import logger
 from Docs2KG.agents.manager import AgentManager
 from Docs2KG.kg_construction.semantic_kg.base import SemanticKGConstructionBase
 from Docs2KG.utils.config import PROJECT_CONFIG
+
+
+class ExtractionInterrupted(RuntimeError):
+    """Extraction stopped; successful chunks remain available for restart."""
+
+
+def atomic_json(path, value):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=".checkpoint-", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(value, stream, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 class NERLLMPromptExtractor(SemanticKGConstructionBase):
@@ -31,6 +53,9 @@ class NERLLMPromptExtractor(SemanticKGConstructionBase):
             project_id=project_id,
         )
 
+        self._checkpoint_model = {"name": agent_name, "type": agent_type.lower()}
+        self._checkpoint_dir = None
+        self._checkpoint_block = 0
         self.llm_ner_extract_agent = AgentManager(agent_name, agent_type, **kwargs)
         self.entity_type_list = []
         self.load_entity_type()
@@ -65,7 +90,7 @@ class NERLLMPromptExtractor(SemanticKGConstructionBase):
         all_entities = []
         current_position = 0
 
-        for chunk in text_chunks:
+        for chunk_index, chunk in enumerate(text_chunks):
             # Create prompt for current chunk
             chunk_prompt = f"""
             Extract entities from the given text:
@@ -91,22 +116,28 @@ class NERLLMPromptExtractor(SemanticKGConstructionBase):
             """
 
             try:
-                # Process chunk
-                res = self.llm_ner_extract_agent.process_input(
-                    chunk_prompt, reset_session=True
-                )
-                res_json_str = res["response"].strip()
-                # logger.info(f"LLM response for chunk: {res_json_str}")
-
-                entities_json = json.loads(res_json_str)
-                # if the json is a dict, convert it to a list
-                if isinstance(entities_json, dict):
-                    entities_json = [entities_json]
-
-                # Verify entities for this chunk
-                verified_chunk_entities = self.verify_output_entities(
-                    chunk.lower(), entities_json
-                )
+                checkpoint = None
+                if self._checkpoint_dir is not None:
+                    checkpoint = self._checkpoint_dir / f"{self._checkpoint_block}-{chunk_index}.json"
+                reused = checkpoint is not None and checkpoint.exists()
+                if reused:
+                    verified_chunk_entities = json.loads(checkpoint.read_text())
+                    if not isinstance(verified_chunk_entities, list):
+                        raise ValueError(f"Invalid checkpoint: {checkpoint}")
+                else:
+                    res = self.llm_ner_extract_agent.process_input(
+                        chunk_prompt, reset_session=True
+                    )
+                    entities_json = json.loads(res["response"].strip())
+                    if isinstance(entities_json, dict):
+                        entities_json = [entities_json]
+                    verified_chunk_entities = self.verify_output_entities(
+                        chunk.lower(), entities_json
+                    )
+                    # Save chunk-local positions before adjusting them for the block.
+                    # Empty successful results count as completed too.
+                    if checkpoint is not None:
+                        atomic_json(checkpoint, verified_chunk_entities)
 
                 logger.info(
                     f"Verified entities for chunk: {len(verified_chunk_entities)}. \n{verified_chunk_entities}"
@@ -118,11 +149,18 @@ class NERLLMPromptExtractor(SemanticKGConstructionBase):
                     entity["method"] = self.__class__.__name__
 
                 all_entities.extend(verified_chunk_entities)
+                if getattr(self, "_progress", None) is not None:
+                    if not reused:
+                        self._progress["new"] += 1
+                    if not reused:
+                        self._report_progress()
 
             except Exception as e:
-                logger.error(f"Failed to extract entities from chunk: {str(e)}")
-                logger.exception(e)
-                continue
+                raise ExtractionInterrupted(
+                    "LLM extraction stopped. Completed chunks are saved; rerun the "
+                    "same command to resume. Failed chunk was not marked complete. "
+                    f"Cause: {e}"
+                ) from e
 
             # Update current position for next chunk
             current_position += len(chunk)
@@ -131,6 +169,15 @@ class NERLLMPromptExtractor(SemanticKGConstructionBase):
             f"All extracted and verified entities: {len(all_entities)}. \n{all_entities}"
         )
         return all_entities
+
+    def _report_progress(self):
+        progress = self._progress
+        completed = progress["saved"] + progress["new"]
+        total = progress["total"]
+        percent = 100 * completed / total if total else 100
+        logger.info(
+            f"LLM progress: {completed}/{total} chunks completed ({percent:.1f}%)"
+        )
 
     def verify_output_entities(
         self, text, entities: List[Dict[str, Any]]
@@ -228,18 +275,60 @@ class NERLLMPromptExtractor(SemanticKGConstructionBase):
                 logger.error(f"Document data not found in {layout_kg_path}")
                 continue
 
-            for item in layout_kg["data"]:
+            identity = {
+                "version": 1,
+                "model": self._checkpoint_model,
+                "entity_types": sorted(self.entity_type_list),
+                "blocks": [item.get("text") for item in layout_kg["data"]],
+            }
+            fingerprint = hashlib.sha256(
+                json.dumps(identity, sort_keys=True, ensure_ascii=False).encode()
+            ).hexdigest()
+            self._checkpoint_dir = (
+                self.project_folder / "checkpoints" / layout_kg_path.stem / fingerprint
+            )
+            self._checkpoint_dir.mkdir(parents=True, exist_ok=True)
+            logger.debug(f"LLM checkpoints: {self._checkpoint_dir}")
+            total = saved = 0
+            if self.entity_type_list:
+                for block_index, item in enumerate(layout_kg["data"]):
+                    chunks = [part for part in item.get("text", "").split(".") if part.strip()]
+                    total += len(chunks)
+                    for chunk_index in range(len(chunks)):
+                        checkpoint = self._checkpoint_dir / f"{block_index}-{chunk_index}.json"
+                        if checkpoint.is_file():
+                            try:
+                                valid = isinstance(json.loads(checkpoint.read_text()), list)
+                            except (OSError, ValueError):
+                                valid = False
+                            if not valid:
+                                raise ExtractionInterrupted(f"Invalid saved checkpoint: {checkpoint}")
+                            saved += 1
+            self._progress = {"total": total, "saved": saved, "new": 0}
+            if saved:
+                logger.info(f"Checkpoint found: {saved}/{total} chunks already processed.")
+            else:
+                logger.info("No completed checkpoint found; starting extraction from the beginning.")
+            self._report_progress()
+
+            for block_index, item in enumerate(layout_kg["data"]):
+                self._checkpoint_block = block_index
                 if "text" not in item:
                     logger.error(f"Text not found in document item: {item}")
                     continue
                 text = item["text"]
-                entities = self.extract_entities(text)
+                try:
+                    entities = self.extract_entities(text)
+                except BaseException:
+                    # Preserve completed blocks on interruption, including Ctrl+C.
+                    atomic_json(layout_kg_path, layout_kg)
+                    raise
                 # extend the extracted entities to the layout knowledge graph
                 item["entities"].extend(entities)
                 # remove duplicated entities based on start and end positions, text and label
                 item["entities"] = self.unique_entities(item["entities"])
 
-            self.update_layout_kg(layout_kg_path, layout_kg)
+            atomic_json(layout_kg_path, layout_kg)
 
 
 if __name__ == "__main__":

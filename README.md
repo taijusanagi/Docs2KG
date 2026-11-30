@@ -222,3 +222,38 @@ output directory). It does not check whether the PDF changed; omit the flag to
 refresh conversion. Layout construction and entity extraction still run.
 For `batch-process`, the flag reuses Markdown for PDFs while other formats are
 processed normally. Without the flag, conversion behavior is unchanged.
+
+### Restart LLM entity extraction
+
+The prompt-based entity extractor automatically saves each successful chunk,
+including empty results, under:
+
+```text
+data/output/projects/<project-id>/checkpoints/<document-stem>/<fingerprint>/
+```
+
+The actual root follows `data.output_dir`. Rerun the same command with the same
+project ID to reuse saved chunks. Add `--skip-docling` to reuse the existing PDF
+Markdown as well. Layout JSON can be rebuilt; the chunk checkpoints survive it.
+The document text, model/backend, and allowed entity types determine the
+fingerprint. Changes to any of these start a separate checkpoint set.
+
+Failures now stop prompt-based extraction rather than silently skipping a chunk;
+batch processing also stops on these extraction failures. After restoring login,
+network access, or subscription allowance, rerun to retry the unfinished chunk.
+Ctrl+C also keeps previously saved chunks. A request interrupted before its
+checkpoint is saved may need to be repeated. Writes use atomic replacement.
+
+This checkpoints the prompt-based extractor, not PDF conversion or spaCy's
+candidate-verification calls. Existing running Python processes must be restarted
+to load this change; results from earlier runs cannot be recovered retroactively.
+Removing the matching checkpoint directory forces fresh LLM extraction.
+
+### Project log file
+
+`process-document` and `batch-process` append INFO-level and higher messages to
+`data/output/projects/<project-id>/run.log` (under the configured output root),
+while retaining console output. This includes extraction progress, results,
+warnings, errors, and run boundaries. A restart appends to the same log.
+The file captures Loguru messages during the command, not terminal progress bars,
+third-party stdout, or configuration messages emitted before command startup.
