@@ -262,5 +262,41 @@ class PipelineBackendTest(unittest.TestCase):
             project_id='project', agent_name='chosen-model', agent_type='codex')
 
 
+    def test_skip_docling_reuses_markdown_and_rejects_missing_file(self):
+        import click
+        source = Path(__file__).parents[1] / 'Docs2KG' / 'cli.py'
+        tree = ast.parse(source.read_text())
+        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                        and n.name == 'process_single_file')
+        namespace = {name: mock.MagicMock() for name in (
+            'DocumentProcessor', 'PROJECT_CONFIG', 'LayoutKGConstruction',
+            'NERSpacyMatcher', 'NERLLMPromptExtractor', 'logger')}
+        processor = namespace['DocumentProcessor'].get_processor.return_value
+        processor.__name__ = 'PDFDocling'
+        namespace.update(Path=Path, click=click)
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            namespace['PROJECT_CONFIG'].data.output_dir = output
+            exec(compile(ast.Module(body=[function], type_ignores=[]), str(source), 'exec'), namespace)
+            process = namespace['process_single_file']
+            with self.assertRaisesRegex(click.ClickException, 'missing or empty'):
+                process(Path('report.pdf'), 'project', 'model', 'codex', skip_docling=True)
+            namespace['LayoutKGConstruction'].assert_not_called()
+            markdown = output / 'report/PDFDocling/report.md'
+            markdown.parent.mkdir(parents=True)
+            markdown.write_text('')
+            with self.assertRaises(click.ClickException):
+                process(Path('report.pdf'), 'project', 'model', 'codex', skip_docling=True)
+            markdown.write_text('Existing converted document')
+            layout = output / 'projects/project/layout/report.json'
+            layout.parent.mkdir(parents=True)
+            layout.write_text('{}')
+            process(Path('report.pdf'), 'project', 'model', 'codex', skip_docling=True)
+            processor.assert_not_called()
+            namespace['LayoutKGConstruction'].return_value.construct.assert_called_once_with(
+                [{'content': 'Existing converted document', 'filename': 'report'}])
+            namespace['NERLLMPromptExtractor'].return_value.construct_kg.assert_called_once_with([layout])
+
+
 if __name__ == '__main__':
     unittest.main()

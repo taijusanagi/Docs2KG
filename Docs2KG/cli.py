@@ -53,7 +53,8 @@ def cli():
 
 
 def process_single_file(
-    file_path: Path, project_id: str, agent_name: str, agent_type: str
+    file_path: Path, project_id: str, agent_name: str, agent_type: str,
+    skip_docling: bool = False,
 ):
     """Process a single document file."""
     processor_class = DocumentProcessor.get_processor(file_path)
@@ -64,17 +65,27 @@ def process_single_file(
             f"Supported formats are: {supported_formats}"
         )
 
-    # Step 1: Process document
-    processor = processor_class(file_path=file_path)
-    processor.process()
+    if skip_docling and file_path.suffix.lower() != ".pdf":
+        raise click.ClickException("--skip-docling is supported for PDF files only.")
 
-    # Step 2: Get markdown file path
+    # Locate the same Markdown produced by PDFDocling / document digitization.
     md_files = (
         PROJECT_CONFIG.data.output_dir
         / file_path.stem
         / processor_class.__name__
         / f"{file_path.stem}.md"
     )
+
+    if skip_docling:
+        if not md_files.is_file() or not md_files.read_text().strip():
+            raise click.ClickException(
+                f"Cannot reuse Markdown: missing or empty file at {md_files}. "
+                "Run without --skip-docling to convert the PDF first."
+            )
+        logger.info(f"Skipping Docling; reusing Markdown: {md_files}")
+    else:
+        processor = processor_class(file_path=file_path)
+        processor.process()
 
     if not md_files.exists():
         logger.error(f"Markdown file not found: {md_files}")
@@ -134,14 +145,20 @@ def process_single_file(
     default="ollama",
     help="Type of the agent to use for NER extraction",
 )
-def process_document(file_path, project_id, agent_name, agent_type):
+@click.option(
+    "--skip-docling", is_flag=True,
+    help="PDF only: reuse previously generated Markdown instead of converting again.",
+)
+def process_document(file_path, project_id, agent_name, agent_type, skip_docling=False):
     """Process a single document file.
 
     FILE_PATH: Path to the document file (PDF, DOCX, HTML, or EPUB)
     """
     file_path = Path(file_path)
     logger.info(f"Processing document: {file_path}")
-    process_single_file(file_path, project_id, agent_name, agent_type)
+    process_single_file(
+        file_path, project_id, agent_name, agent_type, skip_docling=skip_docling
+    )
 
 
 @cli.command()
@@ -173,7 +190,11 @@ def process_document(file_path, project_id, agent_name, agent_type):
     default="ollama",
     help="Type of the agent to use for NER extraction",
 )
-def batch_process(input_dir, project_id, formats, agent_name, agent_type):
+@click.option(
+    "--skip-docling", is_flag=True,
+    help="PDF only: reuse previously generated Markdown instead of converting again.",
+)
+def batch_process(input_dir, project_id, formats, agent_name, agent_type, skip_docling=False):
     """Process all supported documents in a directory.
 
     INPUT_DIR: Directory containing documents to process
@@ -209,7 +230,10 @@ def batch_process(input_dir, project_id, formats, agent_name, agent_type):
 
     for file_path in files_to_process:
         try:
-            process_single_file(file_path, project_id, agent_name, agent_type)
+            process_single_file(
+                file_path, project_id, agent_name, agent_type,
+                skip_docling=skip_docling and file_path.suffix.lower() == ".pdf",
+            )
         except Exception as e:
             logger.error(f"Error processing {file_path.name}: {str(e)}")
             continue

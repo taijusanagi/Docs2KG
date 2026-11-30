@@ -205,3 +205,20 @@ If you find this package useful, please consider citing our work:
     primaryClass = {cs.CL}
 }
 ```
+### Reuse Docling Markdown
+
+After `custom/generate_pdf_ontology.py` has converted the PDF, add
+`--skip-docling` to `process-document` to reuse its Markdown:
+
+```bash
+docs2kg process-document ./data/input/446596_2025_AFC_Annual_Report.pdf \
+  --agent-type codex --agent-name gpt-6-luna --project-id afc_2025 \
+  --skip-docling
+```
+
+The flag requires nonempty Markdown in the usual
+`data/output/<PDF stem>/PDFDocling/<PDF stem>.md` location (under the configured
+output directory). It does not check whether the PDF changed; omit the flag to
+refresh conversion. Layout construction and entity extraction still run.
+For `batch-process`, the flag reuses Markdown for PDFs while other formats are
+processed normally. Without the flag, conversion behavior is unchanged.
